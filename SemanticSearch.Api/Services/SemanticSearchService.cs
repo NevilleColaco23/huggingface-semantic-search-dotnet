@@ -7,17 +7,27 @@ public sealed class SemanticSearchService
 {
     private readonly MiniLmEmbeddingService _embeddingService;
 
-    private readonly string[] _documents =
-    {
-        "Kubernetes orchestrates containerized applications.",
-        "ASP.NET Core is used to build web APIs.",
-        "Cosmos DB is a NoSQL database."
-    };
+    private readonly IReadOnlyList<DocumentEmbedding> _documents;
 
     public SemanticSearchService(
         MiniLmEmbeddingService embeddingService)
     {
-        _embeddingService = embeddingService;
+        _embeddingService = embeddingService;  //creating document embeddings in the constructor for the SemanticSearchService class which means it happens when ASP.NET creates the singleton. So basically created one and reused.
+
+        var documents = new[]
+        {
+            "Kubernetes orchestrates containerized applications.",
+            "ASP.NET Core is used to build web APIs.",
+            "Cosmos DB is a NoSQL database."
+        };
+
+        _documents = documents
+            .Select(document => new DocumentEmbedding
+            {
+                Text = document,
+                Embedding = _embeddingService.GenerateEmbedding(document)
+            })
+            .ToList();
     }
 
     public SearchResult Search(string query)
@@ -29,25 +39,29 @@ public sealed class SemanticSearchService
 
         foreach (var document in _documents)
         {
-            var documentEmbedding =
-                _embeddingService.GenerateEmbedding(document);
-
             var similarity =
                 SemanticSimilarity.CosineSimilarity(
                     queryEmbedding,
-                    documentEmbedding);
+                    document.Embedding);
 
             if (bestResult is null ||
                 similarity > bestResult.Similarity)
             {
                 bestResult = new SearchResult
                 {
-                    Text = document,
+                    Text = document.Text,
                     Similarity = similarity
                 };
             }
         }
 
         return bestResult!;
+    }
+
+    private sealed class DocumentEmbedding
+    {
+        public string Text { get; init; } = string.Empty;
+
+        public float[] Embedding { get; init; } = Array.Empty<float>();
     }
 }
